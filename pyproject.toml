@@ -61,10 +61,10 @@ excel = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/mmrzk1995-maker/pymetabase"
-Documentation = "https://github.com/mmrzk1995-maker/pymetabase#readme"
-Repository = "https://github.com/mmrzk1995-maker/pymetabase"
-Issues = "https://github.com/mmrzk1995-maker/pymetabase/issues"
+Homepage = "https://github.com/mokarimi19/pymetabase"
+Documentation = "https://github.com/mokarimi19/pymetabase#readme"
+Repository = "https://github.com/mokarimi19/pymetabase"
+Issues = "https://github.com/mokarimi19/pymetabase/issues"
 
 [project.scripts]
 pymetabase = "pymetabase.cli:main"
