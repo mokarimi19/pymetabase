@@ -9,7 +9,7 @@ description = "A Python client and CLI for the Metabase API with automatic chunk
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
-    {name = "PyMetabase Contributors", email = "pymetabase@users.noreply.github.com"},
+    {name = "0xmrk", email = "mmrzk1995@gmail.com"},
 ]
 keywords = [
     "metabase",
