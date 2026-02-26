@@ -190,6 +190,7 @@ Examples:
     query_group_q.add_argument('--query', '-q', help='SQL query')
     query_group_q.add_argument('--query-file', '-Q', help='Path to SQL file')
     query_parser.add_argument('--param', '-p', action='append', help='Query parameter (name=value)')
+    query_parser.add_argument('--format', '-f', choices=['table', 'json', 'csv', 'jsonl'], default='table', help='Output format (default: table)')
     query_parser.add_argument('--limit', type=int, help='Limit rows displayed')
 
     # Generic API command
@@ -547,15 +548,52 @@ Examples:
                 rows = data.get('rows', [])
                 cols = [c['name'] for c in data.get('cols', [])]
 
-                limit = args.limit or 100
-                print(f"\nResults ({len(rows)} rows):")
-                if cols:
-                    print("  " + " | ".join(cols))
-                    print("  " + "-" * (sum(len(c) for c in cols) + 3 * (len(cols) - 1)))
-                for row in rows[:limit]:
-                    print("  " + " | ".join(str(v) for v in row))
-                if len(rows) > limit:
-                    print(f"  ... and {len(rows) - limit} more rows (use --limit to show more)")
+                output_format = getattr(args, 'format', 'table') or 'table'
+
+                if output_format == 'json':
+                    import json as json_mod
+                    row_dicts = [dict(zip(cols, row)) for row in rows]
+                    print(json_mod.dumps(row_dicts, indent=2, default=str))
+
+                elif output_format == 'jsonl':
+                    import json as json_mod
+                    for row in rows:
+                        print(json_mod.dumps(dict(zip(cols, row)), default=str))
+
+                elif output_format == 'csv':
+                    import csv as csv_mod
+                    import io
+                    buf = io.StringIO()
+                    writer = csv_mod.writer(buf)
+                    writer.writerow(cols)
+                    writer.writerows(rows)
+                    print(buf.getvalue(), end='')
+
+                else:  # table (default)
+                    limit = args.limit or 100
+                    print(f"\nResults ({len(rows)} rows):")
+                    if cols:
+                        # Calculate column widths
+                        col_widths = [len(c) for c in cols]
+                        for row in rows[:limit]:
+                            for i, v in enumerate(row):
+                                col_widths[i] = max(col_widths[i], len(str(v)))
+                        # Cap column widths at 40
+                        col_widths = [min(w, 40) for w in col_widths]
+
+                        # Header
+                        header = " | ".join(c.ljust(col_widths[i]) for i, c in enumerate(cols))
+                        print(f"  {header}")
+                        print(f"  {'-+-'.join('-' * w for w in col_widths)}")
+
+                        # Rows
+                        for row in rows[:limit]:
+                            formatted = " | ".join(
+                                str(v)[:40].ljust(col_widths[i]) for i, v in enumerate(row)
+                            )
+                            print(f"  {formatted}")
+                    if len(rows) > limit:
+                        print(f"  ... and {len(rows) - limit} more rows (use --limit to show more)")
 
             elif args.command == 'api':
                 import json as json_mod

@@ -7,7 +7,7 @@
     <a href="https://pypi.org/project/pymetabase/"><img alt="PyPI" src="https://img.shields.io/pypi/v/pymetabase?color=blue&label=PyPI"></a>
     <a href="https://pypi.org/project/pymetabase/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/pymetabase"></a>
     <a href="https://github.com/mokarimi19/pymetabase/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/mokarimi19/pymetabase"></a>
-    <a href="https://github.com/mokarimi19/pymetabase/actions"><img alt="Tests" src="https://img.shields.io/badge/tests-190%20passed-brightgreen"></a>
+    <a href="https://github.com/mokarimi19/pymetabase/actions"><img alt="Tests" src="https://img.shields.io/badge/tests-194%20passed-brightgreen"></a>
     <a href="https://pypi.org/project/pymetabase/"><img alt="Downloads" src="https://img.shields.io/pypi/dm/pymetabase?color=orange"></a>
   </p>
 </p>
@@ -375,7 +375,7 @@ export METABASE_PASSWORD=secret
 |---------|-------------|
 | `export` | Export SQL query results to file |
 | `export-table` | Export a table with optional column/filter selection |
-| `query` | Execute SQL and print results to stdout |
+| `query` | Execute SQL and print results (`-f table\|json\|jsonl\|csv`) |
 | `cards` | List all saved questions |
 | `card <id>` | Show card details |
 | `execute-card <id>` | Run a saved question (with optional `-p` params) |

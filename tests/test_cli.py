@@ -477,6 +477,90 @@ class TestCLIErrorHandling:
         assert exc_info.value.code == 1
 
 
+class TestCLIQueryFormat:
+    """Tests for query --format option"""
+
+    def _setup_query_mock(self, mock_metabase_class, mock_manager_class):
+        """Helper to setup mocks for query command"""
+        mock_manager_class.return_value = mock_remote_manager()
+        mock_client = MagicMock()
+        mock_metabase_class.return_value = mock_client
+        mock_client.__enter__ = Mock(return_value=mock_client)
+        mock_client.__exit__ = Mock(return_value=False)
+        mock_client.query.return_value = {
+            'data': {
+                'rows': [[1, "Alice", "alice@test.com"], [2, "Bob", "bob@test.com"]],
+                'cols': [{'name': 'id'}, {'name': 'name'}, {'name': 'email'}],
+            }
+        }
+        return mock_client
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_query_default_table_format(self, mock_metabase_class, mock_manager_class, capsys):
+        """Test query defaults to table format"""
+        self._setup_query_mock(mock_metabase_class, mock_manager_class)
+
+        test_args = ['pymetabase', 'query', '-d', 'DB', '-q', 'SELECT * FROM users']
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        output = capsys.readouterr().out
+        assert 'id' in output
+        assert 'Alice' in output
+        assert 'Results (2 rows)' in output
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_query_json_format(self, mock_metabase_class, mock_manager_class, capsys):
+        """Test query with --format json"""
+        self._setup_query_mock(mock_metabase_class, mock_manager_class)
+
+        test_args = ['pymetabase', 'query', '-d', 'DB', '-q', 'SELECT 1', '-f', 'json']
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        import json
+        output = capsys.readouterr().out
+        parsed = json.loads(output)
+        assert len(parsed) == 2
+        assert parsed[0]['name'] == 'Alice'
+        assert parsed[1]['id'] == 2
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_query_jsonl_format(self, mock_metabase_class, mock_manager_class, capsys):
+        """Test query with --format jsonl"""
+        self._setup_query_mock(mock_metabase_class, mock_manager_class)
+
+        test_args = ['pymetabase', 'query', '-d', 'DB', '-q', 'SELECT 1', '-f', 'jsonl']
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        import json
+        output = capsys.readouterr().out
+        lines = [l for l in output.strip().split('\n') if l]
+        assert len(lines) == 2
+        assert json.loads(lines[0])['name'] == 'Alice'
+        assert json.loads(lines[1])['email'] == 'bob@test.com'
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_query_csv_format(self, mock_metabase_class, mock_manager_class, capsys):
+        """Test query with --format csv"""
+        self._setup_query_mock(mock_metabase_class, mock_manager_class)
+
+        test_args = ['pymetabase', 'query', '-d', 'DB', '-q', 'SELECT 1', '-f', 'csv']
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        output = capsys.readouterr().out
+        lines = [l.strip() for l in output.strip().split('\n') if l.strip()]
+        assert lines[0] == 'id,name,email'
+        assert 'Alice' in lines[1]
+        assert 'Bob' in lines[2]
+
+
 class TestCLIGlobalOptions:
     """Tests for global CLI options"""
 

@@ -24,7 +24,7 @@ Example:
     ```
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __author__ = "PyMetabase Contributors"
 __license__ = "MIT"
 
