@@ -9,7 +9,6 @@ from pathlib import Path
 
 from . import __version__
 from .client import Metabase
-from .config import load_config
 from .remotes import (
     RemoteManager,
     prompt_for_remote,
@@ -39,6 +38,56 @@ def _parse_params(param_list):
                 pass
         params[name.strip()] = value
     return params
+
+
+def _write_query_results(rows, cols, output_format, output_file=None, limit=None):
+    """Write query results to file or stdout in the given format."""
+    import json as json_mod
+    import csv as csv_mod
+
+    def _render(dest):
+        if output_format == 'json':
+            row_dicts = [dict(zip(cols, row)) for row in rows]
+            dest.write(json_mod.dumps(row_dicts, indent=2, default=str))
+            dest.write('\n')
+        elif output_format == 'jsonl':
+            for row in rows:
+                dest.write(json_mod.dumps(dict(zip(cols, row)), default=str))
+                dest.write('\n')
+        elif output_format == 'csv':
+            writer = csv_mod.writer(dest)
+            writer.writerow(cols)
+            writer.writerows(rows)
+        else:  # table
+            display_limit = limit or 100
+            dest.write(f"\nResults ({len(rows)} rows):\n")
+            if cols:
+                col_widths = [len(c) for c in cols]
+                for row in rows[:display_limit]:
+                    for i, v in enumerate(row):
+                        col_widths[i] = max(col_widths[i], len(str(v)))
+                col_widths = [min(w, 40) for w in col_widths]
+                header = " | ".join(
+                    c.ljust(col_widths[i]) for i, c in enumerate(cols))
+                dest.write(f"  {header}\n")
+                dest.write(f"  {'-+-'.join('-' * w for w in col_widths)}\n")
+                for row in rows[:display_limit]:
+                    formatted = " | ".join(
+                        str(v)[:40].ljust(col_widths[i])
+                        for i, v in enumerate(row)
+                    )
+                    dest.write(f"  {formatted}\n")
+            if len(rows) > display_limit:
+                dest.write(
+                    f"  ... and {len(rows) - display_limit} more rows"
+                    " (use --limit to show more)\n"
+                )
+
+    if output_file:
+        with open(output_file, 'w', encoding='utf-8') as f:
+            _render(f)
+    else:
+        _render(sys.stdout)
 
 
 def main():
@@ -189,9 +238,22 @@ Examples:
     query_group_q = query_parser.add_mutually_exclusive_group(required=True)
     query_group_q.add_argument('--query', '-q', help='SQL query')
     query_group_q.add_argument('--query-file', '-Q', help='Path to SQL file')
-    query_parser.add_argument('--param', '-p', action='append', help='Query parameter (name=value)')
-    query_parser.add_argument('--format', '-f', choices=['table', 'json', 'csv', 'jsonl'], default='table', help='Output format (default: table)')
+    query_parser.add_argument('--param', '-p', action='append',
+                             help='Query parameter (name=value)')
+    query_parser.add_argument('--format', '-f',
+                             choices=['table', 'json', 'csv', 'jsonl'],
+                             default='table', help='Output format (default: table)')
+    query_parser.add_argument('--output', '-o', help='Save results to file')
     query_parser.add_argument('--limit', type=int, help='Limit rows displayed')
+
+    # Export card command
+    export_card_parser = subparsers.add_parser(
+        'export-card', help='Export a saved question to file')
+    export_card_parser.add_argument('id', type=int, help='Card ID')
+    export_card_parser.add_argument('--output', '-o', required=True,
+                                   help='Output file path')
+    export_card_parser.add_argument('--param', '-p', action='append',
+                                   help='Card parameter (name=value)')
 
     # Generic API command
     api_parser = subparsers.add_parser('api', help='Make a raw API request')
@@ -252,7 +314,7 @@ Examples:
         print(f"\nRemote: {args.name}{is_default}")
         print(f"  URL: {remote.url}")
         print(f"  Username: {remote.username}")
-        print(f"  Password: ********")
+        print("  Password: ********")
         return
 
     if args.command == 'deleteremote':
@@ -390,7 +452,7 @@ Examples:
                     csv_field_size_limit=args.csv_field_size_limit,
                     parameters=parameters,
                 )
-                print(f"\nExport complete!")
+                print("\nExport complete!")
                 print(f"  Rows: {result.total_rows:,}")
                 print(f"  Chunks: {result.chunks}")
                 print(f"  Duration: {result.duration_seconds:.1f}s")
@@ -410,7 +472,7 @@ Examples:
                     format=args.format,
                     chunk_size=args.chunk_size,
                 )
-                print(f"\nExport complete!")
+                print("\nExport complete!")
                 print(f"  Rows: {result.total_rows:,}")
                 print(f"  Chunks: {result.chunks}")
                 print(f"  Duration: {result.duration_seconds:.1f}s")
@@ -526,7 +588,7 @@ Examples:
 
             elif args.command == 'whoami':
                 user = mb.get_current_user()
-                print(f"\nCurrent user:")
+                print("\nCurrent user:")
                 print(f"  Name: {user.get('common_name', 'N/A')}")
                 print(f"  Email: {user.get('email', 'N/A')}")
                 print(f"  ID: {user.get('id', 'N/A')}")
@@ -549,51 +611,41 @@ Examples:
                 cols = [c['name'] for c in data.get('cols', [])]
 
                 output_format = getattr(args, 'format', 'table') or 'table'
+                output_file = getattr(args, 'output', None)
 
-                if output_format == 'json':
-                    import json as json_mod
-                    row_dicts = [dict(zip(cols, row)) for row in rows]
-                    print(json_mod.dumps(row_dicts, indent=2, default=str))
+                # If --output is specified, auto-detect format from extension
+                if output_file and output_format == 'table':
+                    ext = Path(output_file).suffix.lower()
+                    ext_map = {
+                        '.json': 'json', '.jsonl': 'jsonl',
+                        '.csv': 'csv',
+                    }
+                    output_format = ext_map.get(ext, 'jsonl')
 
-                elif output_format == 'jsonl':
-                    import json as json_mod
-                    for row in rows:
-                        print(json_mod.dumps(dict(zip(cols, row)), default=str))
+                _write_query_results(
+                    rows, cols, output_format,
+                    output_file=output_file,
+                    limit=args.limit,
+                )
 
-                elif output_format == 'csv':
-                    import csv as csv_mod
-                    import io
-                    buf = io.StringIO()
-                    writer = csv_mod.writer(buf)
-                    writer.writerow(cols)
-                    writer.writerows(rows)
-                    print(buf.getvalue(), end='')
+            elif args.command == 'export-card':
+                result = mb.execute_card(args.id)
+                data = result.get('data', {})
+                rows = data.get('rows', [])
+                cols = [c['name'] for c in data.get('cols', [])]
 
-                else:  # table (default)
-                    limit = args.limit or 100
-                    print(f"\nResults ({len(rows)} rows):")
-                    if cols:
-                        # Calculate column widths
-                        col_widths = [len(c) for c in cols]
-                        for row in rows[:limit]:
-                            for i, v in enumerate(row):
-                                col_widths[i] = max(col_widths[i], len(str(v)))
-                        # Cap column widths at 40
-                        col_widths = [min(w, 40) for w in col_widths]
+                ext = Path(args.output).suffix.lower()
+                ext_map = {
+                    '.json': 'json', '.jsonl': 'jsonl',
+                    '.csv': 'csv',
+                }
+                output_format = ext_map.get(ext, 'jsonl')
 
-                        # Header
-                        header = " | ".join(c.ljust(col_widths[i]) for i, c in enumerate(cols))
-                        print(f"  {header}")
-                        print(f"  {'-+-'.join('-' * w for w in col_widths)}")
-
-                        # Rows
-                        for row in rows[:limit]:
-                            formatted = " | ".join(
-                                str(v)[:40].ljust(col_widths[i]) for i, v in enumerate(row)
-                            )
-                            print(f"  {formatted}")
-                    if len(rows) > limit:
-                        print(f"  ... and {len(rows) - limit} more rows (use --limit to show more)")
+                _write_query_results(
+                    rows, cols, output_format,
+                    output_file=args.output,
+                )
+                print(f"Exported {len(rows)} rows to {args.output}")
 
             elif args.command == 'api':
                 import json as json_mod

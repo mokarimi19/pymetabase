@@ -15,9 +15,8 @@ from typing import Optional, Union, List, Dict, Any, Callable
 from dataclasses import dataclass
 
 from .auth import MetabaseAuth
-from .config import MetabaseConfig, load_config
+from .config import load_config
 from .exceptions import (
-    AuthenticationError,
     QueryError,
     ExportError,
     ChunkError,

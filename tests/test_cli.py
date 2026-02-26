@@ -561,6 +561,131 @@ class TestCLIQueryFormat:
         assert 'Bob' in lines[2]
 
 
+class TestCLIQueryOutput:
+    """Tests for query --output option"""
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_query_output_to_json_file(self, mock_metabase_class, mock_manager_class, tmp_path):
+        """Test query with --output saves to file"""
+        mock_manager_class.return_value = mock_remote_manager()
+        mock_client = MagicMock()
+        mock_metabase_class.return_value = mock_client
+        mock_client.__enter__ = Mock(return_value=mock_client)
+        mock_client.__exit__ = Mock(return_value=False)
+        mock_client.query.return_value = {
+            'data': {
+                'rows': [[1, "Alice"], [2, "Bob"]],
+                'cols': [{'name': 'id'}, {'name': 'name'}],
+            }
+        }
+
+        outfile = str(tmp_path / "result.json")
+        test_args = [
+            'pymetabase', 'query', '-d', 'DB',
+            '-q', 'SELECT * FROM users', '-o', outfile,
+        ]
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        import json
+        with open(outfile) as f:
+            data = json.load(f)
+        assert len(data) == 2
+        assert data[0]['name'] == 'Alice'
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_query_output_to_csv_file(self, mock_metabase_class, mock_manager_class, tmp_path):
+        """Test query with --output auto-detects csv from extension"""
+        mock_manager_class.return_value = mock_remote_manager()
+        mock_client = MagicMock()
+        mock_metabase_class.return_value = mock_client
+        mock_client.__enter__ = Mock(return_value=mock_client)
+        mock_client.__exit__ = Mock(return_value=False)
+        mock_client.query.return_value = {
+            'data': {
+                'rows': [[1, "Alice"]],
+                'cols': [{'name': 'id'}, {'name': 'name'}],
+            }
+        }
+
+        outfile = str(tmp_path / "result.csv")
+        test_args = [
+            'pymetabase', 'query', '-d', 'DB',
+            '-q', 'SELECT 1', '-o', outfile,
+        ]
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        with open(outfile) as f:
+            lines = [l.strip() for l in f.readlines() if l.strip()]
+        assert lines[0] == 'id,name'
+        assert 'Alice' in lines[1]
+
+
+class TestCLIExportCard:
+    """Tests for export-card command"""
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_export_card_to_jsonl(self, mock_metabase_class, mock_manager_class, tmp_path):
+        """Test export-card writes results to file"""
+        mock_manager_class.return_value = mock_remote_manager()
+        mock_client = MagicMock()
+        mock_metabase_class.return_value = mock_client
+        mock_client.__enter__ = Mock(return_value=mock_client)
+        mock_client.__exit__ = Mock(return_value=False)
+        mock_client.execute_card.return_value = {
+            'data': {
+                'rows': [[1, "Alice"], [2, "Bob"]],
+                'cols': [{'name': 'id'}, {'name': 'name'}],
+            }
+        }
+
+        outfile = str(tmp_path / "card_data.jsonl")
+        test_args = [
+            'pymetabase', 'export-card', '42', '-o', outfile,
+        ]
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        import json
+        with open(outfile) as f:
+            lines = [json.loads(l) for l in f if l.strip()]
+        assert len(lines) == 2
+        assert lines[0] == {'id': 1, 'name': 'Alice'}
+        mock_client.execute_card.assert_called_once_with(42)
+
+    @patch('pymetabase.cli.RemoteManager')
+    @patch('pymetabase.cli.Metabase')
+    def test_export_card_to_csv(self, mock_metabase_class, mock_manager_class, tmp_path):
+        """Test export-card detects csv from extension"""
+        mock_manager_class.return_value = mock_remote_manager()
+        mock_client = MagicMock()
+        mock_metabase_class.return_value = mock_client
+        mock_client.__enter__ = Mock(return_value=mock_client)
+        mock_client.__exit__ = Mock(return_value=False)
+        mock_client.execute_card.return_value = {
+            'data': {
+                'rows': [[10, "test"]],
+                'cols': [{'name': 'id'}, {'name': 'value'}],
+            }
+        }
+
+        outfile = str(tmp_path / "card.csv")
+        test_args = [
+            'pymetabase', 'export-card', '7', '-o', outfile,
+        ]
+        with patch.object(sys, 'argv', test_args):
+            main()
+
+        with open(outfile) as f:
+            lines = [l.strip() for l in f if l.strip()]
+        assert lines[0] == 'id,value'
+        assert '10' in lines[1]
+
+
 class TestCLIGlobalOptions:
     """Tests for global CLI options"""
 
